@@ -4,7 +4,14 @@ set -eu
 repo=BHAVIKA44/vibecodefolks
 version=${VIBECODEFOLKS_VERSION:-}
 install_dir=${VIBECODEFOLKS_INSTALL_DIR:-"$HOME/.local/bin"}
-command -v git >/dev/null 2>&1 || { echo 'Git is required for repository analysis.' >&2; exit 1; }
+if ! command -v git >/dev/null 2>&1 || ! git --version >/dev/null 2>&1; then
+  if [ "$(uname -s)" = Darwin ]; then
+    echo 'Git is required for repository analysis. Install Xcode Command Line Tools with: xcode-select --install' >&2
+  else
+    echo 'Git is required for repository analysis.' >&2
+  fi
+  exit 1
+fi
 command -v curl >/dev/null 2>&1 || { echo 'curl is required.' >&2; exit 1; }
 case $(uname -s) in Darwin) os=darwin ;; Linux) os=linux ;; *) echo 'Unsupported operating system.' >&2; exit 1 ;; esac
 case $(uname -m) in x86_64|amd64) arch=amd64 ;; arm64|aarch64) arch=arm64 ;; *) echo 'Unsupported CPU architecture.' >&2; exit 1 ;; esac

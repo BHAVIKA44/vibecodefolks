@@ -228,3 +228,65 @@ func main() {
 		t.Fatalf("expected reason to mention missing flag, got %q", status.Reason)
 	}
 }
+
+func TestHarnessRequiresExplicitConsentAndCleanVersion(t *testing.T) {
+	for _, name := range SupportedHarnesses {
+		cfg, err := NewHarnessConfig(name)
+		if err != nil {
+			t.Fatalf("NewHarnessConfig(%s): %v", name, err)
+		}
+		if cfg.Local {
+			t.Fatalf("harness %s must not set Local=true because it sends code to a cloud AI service", name)
+		}
+	}
+
+	got := classifyCodexDiagnostic("ERROR: unexpected status 401 Unauthorized: Missing bearer or basic authentication in header")
+	if !strings.Contains(got, "sign-in is required") || !strings.Contains(got, "codex login") {
+		t.Fatalf("expected 401 Unauthorized to classify as sign-in required, got %q", got)
+	}
+
+	dir := t.TempDir()
+	binary := filepath.Join(dir, "codex")
+	if runtime.GOOS == "windows" {
+		binary += ".exe"
+	}
+	source := `package main
+import "os"
+func main() {
+	if len(os.Args) > 1 && os.Args[1] == "--version" {
+		os.Stderr.WriteString("WARNING: proceeding, even though we could not create PATH aliases\n")
+		os.Stdout.WriteString("codex-cli 0.172.0\n")
+		return
+	}
+	if len(os.Args) > 2 && os.Args[1] == "login" && os.Args[2] == "status" {
+		os.Stdout.WriteString("Not logged in\n")
+		return
+	}
+	os.Stdout.WriteString("--sandbox --output-schema --output-last-message --ephemeral --skip-git-repo-check --model\n")
+}`
+	goTool, err := exec.LookPath("go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sourcePath := filepath.Join(dir, "fixture.go")
+	if err := os.WriteFile(sourcePath, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if output, err := exec.Command(goTool, "build", "-o", binary, sourcePath).CombinedOutput(); err != nil {
+		t.Fatalf("build codex fixture: %v %s", err, output)
+	}
+	t.Setenv("PATH", dir)
+
+	status := ProbeHarness(context.Background(), "codex")
+	if status.Version != "codex-cli 0.172.0" {
+		t.Fatalf("expected stderr warning to be ignored for version, got %q", status.Version)
+	}
+	if status.Auth != "signed_out" {
+		t.Fatalf("expected signed_out auth, got %q", status.Auth)
+	}
+	cfg, _ := NewHarnessConfig("codex")
+	_, err = ProviderFor(cfg).Explain(context.Background(), fixture())
+	if err == nil || !strings.Contains(err.Error(), "sign-in is required") {
+		t.Fatalf("expected fast signed-out error, got %v", err)
+	}
+}

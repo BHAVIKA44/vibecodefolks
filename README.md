@@ -47,7 +47,9 @@ vibecodefolks /path/to/your/project
 
 ### 2. Install Stable Release (macOS & Linux)
 
-To install the latest published release (`v1.0.1`):
+Requires [Git](https://git-scm.com/) (on macOS, install via `xcode-select --install` if not already installed).
+
+To install the latest published release (`v1.0.2`):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/BHAVIKA44/vibecodefolks/main/install.sh | sh
@@ -60,7 +62,7 @@ The script verifies SHA-256 checksums from the [Releases](https://github.com/BHA
 For Windows (Git must already be installed):
 
 ```powershell
-$tag = 'v1.0.1'
+$tag = 'v1.0.2'
 $asset = "vibecodefolks_${tag}_windows_amd64.zip"
 $base = "https://github.com/BHAVIKA44/vibecodefolks/releases/download/$tag"
 $dir = Join-Path $env:USERPROFILE '.local\bin'
@@ -130,14 +132,14 @@ If you already use a coding assistant, VibeCodeFolks can delegate explanation ge
 
 | Coding Agent | CLI Tool | Authentication | Verification Status | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| **OpenAI Codex CLI** | `codex` (`@openai/codex`) | Run `codex login` (ChatGPT non-billable login) | **Live-Verified** | Tested with real multi-file repositories and full quiz workflows using `gpt-6.1-sol`. |
-| **Anthropic Claude Code** | `claude` (`@anthropic-ai/claude-code`) | Run `claude` and complete `/login` | **Implemented & Mock-Tested** | Runs in non-interactive `plan` mode. Marked unverified until live inference completes. |
-| **Google Gemini CLI** | `gemini` (`@google/gemini-cli`) | Run `gemini auth login` or set `GEMINI_API_KEY` | **Implemented & Mock-Tested** | Runs in non-interactive read-only approval mode. Marked unverified until live inference completes. |
+| **OpenAI Codex CLI** | `codex` (`@openai/codex`) | Run `codex login` (ChatGPT non-billable login) | **Live-Verified** | Tested with real multi-file repositories and full quiz workflows (`gpt-6.1-sol`, `gpt-6.2-sol`). |
+| **Anthropic Claude Code** | `claude` (`@anthropic-ai/claude-code`) | Run `claude` and complete `/login` | **Implemented & Mock-Tested** | Runs non-interactively with `--tools "" --permission-mode default --strict-mcp-config`. Marked unverified until live inference completes. |
+| **Google Gemini CLI** | `gemini` (`@google/gemini-cli`) | Run `gemini auth login` or set `GEMINI_API_KEY` | **Implemented & Mock-Tested** | Runs non-interactively with `--approval-mode default` and read-only prompt constraints. Marked unverified until live inference completes. |
 
-#### Safety Guarantees for Local CLIs:
+#### Safety & Privacy Guarantees for Local CLIs:
 - **Strictly read-only:** CLIs are invoked in freshly created, empty temporary directories (`os.MkdirTemp`). The CLI cannot write to or modify your repository files.
 - **Forbidden dangerous flags:** Flags such as `--dangerously-bypass-approvals-and-sandbox`, `--approve-for-me`, `yolo`, and `auto_edit` are prohibited and blocked by unit test assertions.
-- **Privacy notice:** Although VibeCodeFolks runs the CLI process locally, the CLI itself communicates with its upstream AI service (OpenAI, Anthropic, or Google) under your existing account. Review the evidence preview before sending.
+- **Explicit consent required:** Although VibeCodeFolks launches the CLI locally, the CLI itself transmits your reviewed diff evidence to its upstream cloud AI service (OpenAI, Anthropic, or Google) under your existing account. VibeCodeFolks previews the exact diff evidence and requires your explicit consent before sending for both explanations and quizzes. Only truly on-device loopback servers (such as Ollama or LM Studio on `127.0.0.1`) keep all inference on your machine.
 
 ### Option B: Use an API Provider
 
@@ -178,7 +180,7 @@ VibeCodeFolks inspects your Git working tree and collects unified diff hunks wit
 - **Sensitive file protection:** Excludes `.env` files, known secret patterns, private keys, binary files, symlinks, and oversized diffs.
 - **Evidence preview:** You see the exact text that will be sent *before* any model is contacted.
 
-![Sample change flow using a scripted local provider](docs/workspace-flow-1440.png)
+![Change flow graph generated from live Codex CLI inference](docs/workspace-flow-1440.png)
 
 ### 2. Inferred Change Flow Graph
 When an explanation is generated, VibeCodeFolks maps relationships between changed components (e.g. `PATCH contract` between an API route and a client sync hook).
@@ -191,16 +193,16 @@ Choose **"Test my understanding"** to generate an evidence-backed quiz.
 - **Zero-network retry:** Retrying reuses the generated questions directly in browser memory without making extra provider calls.
 - Questions and answer keys cite exact line ranges in the diff.
 
-![Understanding quiz with feedback from a scripted mock provider](docs/understanding-quiz.png)
+![Understanding quiz with distractor misconception feedback from live Codex CLI inference](docs/understanding-quiz.png)
 
 ---
 
 ## Scope & Limitations
 
-- **Working-Tree-Only Scope (v1.0.1):** VibeCodeFolks inspects the current uncommitted working-tree diff against `HEAD` (or the last commit if the working tree is clean). Arbitrary revision range comparisons (`git diff branchA..branchB`) are planned for a future release.
+- **Working-Tree-Only Scope (v1.0.2):** VibeCodeFolks inspects the current uncommitted working-tree diff against `HEAD` (or the last commit if the working tree is clean). Arbitrary revision range comparisons (`git diff branchA..branchB`) are planned for a future release.
 - **AI Output is an Interpretation:** AI summaries and quiz questions are models' interpretations of text diffs, not runtime execution proofs. Always verify critical behavior with your test suite.
-- **Diff Boundaries:** Diff context is capped at 20 files, 32 KiB per file/diff, and 160 KiB total diff text. Larger changes will be summarized with omitted hunks flagged.
-- **Unverified Configurations:** While wire contracts are implemented for all listed providers, live end-to-end inference has been verified on `Codex CLI` (`gpt-6.1-sol`), `Groq` (`openai/gpt-oss-120b`), and `Groq` (`qwen/qwen3.8-27b`). Other models and CLIs are marked unverified until tested.
+- **Diff Boundaries:** Diff context is capped at 20 files, 32 KiB per file diff (for tracked files up to 2 MiB; untracked files are capped at 32 KiB), and 160 KiB total diff text. Larger changes are skipped with an explicit notice in the evidence preview.
+- **Unverified Configurations:** While wire contracts are implemented for all listed providers, live end-to-end inference has been verified on `Codex CLI` (`gpt-6.1-sol`, `gpt-6.2-sol`), `Groq` (`openai/gpt-oss-120b`), and `Groq` (`qwen/qwen3.8-27b`). Other models and CLIs are marked unverified until tested.
 
 ---
 
@@ -246,6 +248,15 @@ sh tests/installer.sh
 - [`docs/multi-model-compatibility.md`](docs/multi-model-compatibility.md): Model compatibility matrix and parameter flags.
 - [`docs/live-inference-manual-qa.md`](docs/live-inference-manual-qa.md): Multi-scenario live inference findings across Go, Python, Java, and TypeScript.
 - [`docs/benchmarks.md`](docs/benchmarks.md): Startup and Git analysis benchmark results.
+
+---
+
+## Feedback & Bug Reports
+
+Tried VibeCodeFolks on your own AI-generated changes? Found a bug, confusing explanation, or provider issue?
+
+- **Report a bug or share feedback:** [Open a GitHub Issue](https://github.com/BHAVIKA44/vibecodefolks/issues/new/choose)
+- Include your OS, `vibecodefolks --version`, the provider/model used, and (if relevant) a redacted sample diff or screenshot.
 
 ---
 

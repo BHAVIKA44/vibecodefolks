@@ -284,6 +284,13 @@ button:disabled {
 .setup-help summary,summary {
   cursor:pointer;
   color:#c4b1eb;
+  list-style-position:outside;
+}
+details>summary::marker {
+  content:"▸ ";
+}
+details[open]>summary::marker {
+  content:"▾ ";
 }
 .empty-card {
   padding:54px 35px;
@@ -377,6 +384,10 @@ button:disabled {
   display:flex;
   gap:8px;
   flex-wrap:wrap;
+}
+.graph-controls {
+  flex-wrap:nowrap;
+  flex-shrink:0;
 }
 details {
   margin:8px 0;
@@ -591,20 +602,25 @@ details {
   font-size:1.5rem;
 }
 @media(max-width:850px) {
-  .brand-caption,.brand-separator,.top-context {
+  .brand-caption,.brand-separator {
     display:none;
   }
   .topbar {
-    gap:10px;
+    gap:12px;
+    padding:0 16px;
   }
   .top-actions {
     margin-left:auto;
+    flex-shrink:0;
   }
   .workbench {
-    grid-template-columns:210px minmax(0,1fr);
+    grid-template-columns:230px minmax(0,1fr);
+  }
+  .path {
+    overflow-wrap:break-word;
   }
   .workspace-content {
-    padding:24px 22px;
+    padding:24px 20px;
   }
   .graph-layout {
     grid-template-columns:1fr;
@@ -621,13 +637,20 @@ details {
     min-height:58px;
     padding:10px 12px;
     flex-wrap:wrap;
+    row-gap:8px;
+  }
+  .top-context {
+    order:3;
+    flex-basis:100%;
+    font-size:11px;
   }
   .brand strong {
     font-size:14px;
   }
   .top-actions button {
-    font-size:11px;
-    padding:7px;
+    font-size:12px;
+    padding:8px 11px;
+    min-height:40px;
   }
   .workbench {
     display:block;
@@ -637,10 +660,10 @@ details {
   .sidebar {
     border-right:0;
     border-bottom:1px solid #2a2c35;
-    padding:15px;
+    padding:12px 14px;
   }
   .files {
-    max-height:180px;
+    max-height:130px;
   }
   .sidebar-footer {
     display:none;
@@ -649,13 +672,22 @@ details {
     overflow:visible;
   }
   .tabs {
-    padding:0 10px;
+    display:grid;
+    grid-template-columns:repeat(4,minmax(0,1fr));
+    gap:0;
+    padding:0 4px;
+    overflow:visible;
   }
   .tab {
-    padding:13px 9px;
+    padding:10px 4px;
+    font-size:11px;
+    line-height:1.25;
+    white-space:normal;
+    text-align:center;
+    min-height:44px;
   }
   .workspace-content {
-    padding:20px 15px 40px;
+    padding:18px 14px 40px;
   }
   .workspace-head h1 {
     font-size:22px;
@@ -666,8 +698,25 @@ details {
   .section-head {
     flex-wrap:wrap;
   }
+  .code-nav-btn {
+    padding:8px 11px;
+    font-size:12px;
+    min-height:40px;
+  }
+  .citation {
+    padding:9px 11px;
+    font-size:12px;
+    min-height:40px;
+  }
+  .graph-controls button {
+    min-height:40px;
+    min-width:40px;
+  }
+  .quiz-option {
+    min-height:44px;
+  }
   .empty-card {
-    padding:35px 20px;
+    padding:30px 18px;
   }
   .graph-layout {
     min-height:260px;

@@ -23,7 +23,7 @@ Per Phase 4 and Phase 11 rules, this report strictly separates three evidence so
 
 1. **Live Real-Inference Runs Executed in Browser During This Session (`Codex CLI`, `codex-cli 0.166.0`):**
    - **Environment Audit:** `GEMINI_API_KEY`, `GOOGLE_API_KEY`, `VIBECODEFOLKS_AI_API_KEY`, `GROQ_API_KEY`, `OPENAI_API_KEY`, and `XAI_API_KEY` are not set in the workspace environment. `gemini`, `claude`, `cursor-agent`, `agy`, `opencode`, `aider`, and `goose` CLIs are not installed on this machine.
-   - **Installed Authenticated Provider:** `codex` CLI (`/Users/pawani/.npm-global/bin/codex`, `codex-cli 0.166.0`, authenticated via ChatGPT) is installed and automatically detected by VibeCodeFolks' `/api/harnesses` endpoint.
+   - **Installed Authenticated Provider:** `codex` CLI (`codex-cli 0.166.0`, authenticated via ChatGPT) is installed and automatically detected by VibeCodeFolks' `/api/harnesses` endpoint.
    - **Live Browser Requests & Exact Blocker:**
      - **Request 1 (`Codex (local)`, default model `gpt-6.1-sol`, `5,279 ms`):** Triggered live from Chrome on `oss-order-ledger` (`POST /api/explain`). `codex exec` connected to `https://chatgpt.com/backend-api/codex/responses` and failed with OpenAI's account-wide ChatGPT usage quota error:
        > `ERROR: You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at 2:45 PM.`

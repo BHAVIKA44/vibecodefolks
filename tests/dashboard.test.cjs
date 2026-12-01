@@ -498,8 +498,8 @@ test('coding agent selection supports Codex, Claude Code, and Gemini CLI without
   await new Promise(resolve=>setImmediate(resolve));
 
   // Check initial harness status text
-  assert.match(elements.get('harness-status').textContent, /Codex CLI: installed, signed in, available for setup/);
-  assert.match(elements.get('harness-status').textContent, /Claude Code: not installed, available for setup/);
+  assert.match(elements.get('harness-status').textContent, /Codex CLI: installed, signed in, ready/);
+  assert.match(elements.get('harness-status').textContent, /Claude Code: not installed \(supported\)/);
 
   // Codex CLI is default
   assert.equal(elements.get('provider-key-label').hidden, true);
@@ -523,4 +523,49 @@ test('coding agent selection supports Codex, Claude Code, and Gemini CLI without
   elements.get('provider-choice').listeners.change();
   assert.equal(elements.get('provider-key-label').hidden, true);
   assert.match(elements.get('provider-model').placeholder, /Use Gemini CLI default/);
+});
+
+test('coding agent CLI requires explicit consent and unconfigured click opens setup panel', async () => {
+  const calls = [];
+  let configured = false;
+  const fetch = async (url, options) => {
+    calls.push({url, body: options?.body && JSON.parse(options.body)});
+    if (url === '/api/harnesses') return jsonResponse([]);
+    if (url === '/api/changes') return jsonResponse({...changes, total_files: 1});
+    if (url === '/api/explain/prepare') {
+      if (!configured) return {ok:false, json:async()=>({error:"No AI provider configured yet. Open '1. Configure provider' to choose a coding agent."})};
+      return jsonResponse({token:'cli-tok',local:false,harness:'codex',endpoint:'Codex CLI local harness',model:'',evidence:{files:[]},skipped:[]});
+    }
+    if (url === '/api/explain') {
+      return jsonResponse({snapshot:'a'.repeat(64),captured_at:new Date().toISOString(),quiz_session:'q'.repeat(64),quiz_local:false,quiz_harness:'codex',quiz_provider:'Codex CLI local harness',quiz_model:'',explanation:{summary:'Done',scope:'Working Tree',changes:[],impacts:[],relationships:[],uncertainties:[],limitations:[]},evidence:{files:[],skipped:[]}});
+    }
+    throw new Error(`unexpected ${url}`);
+  };
+  const {elements,context,load} = environment(fetch); load('graph.js'); load('quiz.js'); load('app.js');
+  await new Promise(resolve => setImmediate(resolve));
+
+  context.document.getElementById('setup-help').open = false;
+  await elements.get('explain').listeners.click();
+  assert.equal(elements.get('setup-help').open, true);
+  assert.match(elements.get('explain-status').textContent, /No AI provider configured/);
+
+  configured = true;
+  await elements.get('explain').listeners.click();
+  assert.equal(elements.get('consent-label').hidden, false);
+  assert.equal(elements.get('send-evidence').textContent, 'Send via CLI and explain');
+  assert.match(elements.get('privacy-info').textContent, /upstream cloud AI service/);
+
+  // Clicking send without checkbox checked must not send.
+  elements.get('send-evidence').listeners.click();
+  assert.equal(calls.filter(c => c.url === '/api/explain').length, 0);
+
+  elements.get('consent').checked = true;
+  elements.get('send-evidence').listeners.click();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls.find(c => c.url === '/api/explain').body, {token:'cli-tok', consent:true});
+
+  // Quiz generation via Codex CLI must also show consent panel first.
+  elements.get('quiz-generate').listeners.click();
+  assert.equal(elements.get('quiz-consent-panel').hidden, false);
+  assert.match(elements.get('quiz-privacy-info').textContent, /upstream cloud AI service/);
 });

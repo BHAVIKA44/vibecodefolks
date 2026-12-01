@@ -153,3 +153,33 @@ func TestImportContext(t *testing.T) {
 		t.Fatal("import reference missing")
 	}
 }
+
+func TestLargeTrackedFileSmallDiffIncluded(t *testing.T) {
+	d := repo(t)
+	body := "import os\n" + strings.Repeat("x = 'padding_line_for_large_source_file_0123456789'\n", 800)
+	write(t, d, "big_module.py", []byte(body+"old_val = 1\n"))
+	write(t, d, "big_secret.py", []byte(body+"api_key = 'supersecretvalue1234'\nold_val = 1\n"))
+	gitTest(t, d, "add", ".")
+	gitTest(t, d, "commit", "-m", "base")
+
+	// Small 1-line edit in a >32 KiB tracked file must be included.
+	write(t, d, "big_module.py", []byte(body+"new_val = 2\n"))
+	// A >32 KiB tracked file with a secret must still be excluded.
+	write(t, d, "big_secret.py", []byte(body+"api_key = 'supersecretvalue1234'\nnew_val = 2\n"))
+	// An untracked >32 KiB file must still be excluded.
+	write(t, d, "big_untracked.py", []byte(body+"untracked = True\n"))
+
+	ev, err := Collect(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(ev.Files) != 1 || ev.Files[0].Path != "big_module.py" {
+		t.Fatalf("expected big_module.py only, got files=%+v skipped=%+v", ev.Files, ev.Skipped)
+	}
+	if !strings.Contains(ev.Files[0].Excerpt, "+new_val = 2") || !strings.Contains(ev.Files[0].Excerpt, "1: import os") {
+		t.Fatalf("missing diff or import context in large tracked file: %s", ev.Files[0].Excerpt)
+	}
+	if len(ev.Skipped) != 2 {
+		t.Fatalf("expected 2 skipped files (big_secret.py and big_untracked.py), got %+v", ev.Skipped)
+	}
+}

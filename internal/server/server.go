@@ -232,6 +232,7 @@ func Handler(dir string, assets fs.FS, host string) http.Handler {
 		key := s.resolveKeyLocked(in.Endpoint, in.APIKey)
 		s.mu.Unlock()
 		cfg, err := explain.NewConfig(in.Endpoint, in.Model, key)
+		var harnessProbe explain.HarnessStatus
 		if in.Harness != "" {
 			h := strings.ToLower(strings.TrimSpace(in.Harness))
 			cfg, err = explain.NewHarnessConfig(h)
@@ -245,13 +246,13 @@ func Handler(dir string, assets fs.FS, host string) http.Handler {
 				return
 			}
 			cfg.Model = model
-			probe := explain.ProbeHarness(r.Context(), h)
-			if !probe.Installed {
-				writeError(w, http.StatusBadRequest, fmt.Sprintf("%s is not installed or is missing from the server PATH", probe.Display))
+			harnessProbe = explain.ProbeHarness(r.Context(), h)
+			if !harnessProbe.Installed {
+				writeError(w, http.StatusBadRequest, fmt.Sprintf("%s is not installed or is missing from the server PATH. %s", harnessProbe.Display, harnessProbe.InstallHint))
 				return
 			}
-			if !probe.Supported {
-				writeError(w, http.StatusBadRequest, probe.Reason)
+			if !harnessProbe.Supported {
+				writeError(w, http.StatusBadRequest, harnessProbe.Reason)
 				return
 			}
 		}
@@ -275,20 +276,29 @@ func Handler(dir string, assets fs.FS, host string) http.Handler {
 		s.config = &cfg
 		verified := s.verified[provID] || s.verified[cfg.Endpoint]
 		if cfg.Harness != "" {
-			probe := explain.ProbeHarness(r.Context(), cfg.Harness)
-			if probe.Auth == "signed_in" {
+			if harnessProbe.Auth == "signed_in" {
 				verified = true
 				s.verified[provID] = true
+			} else if harnessProbe.Auth == "signed_out" {
+				verified = false
+				s.verified[provID] = false
 			}
 		}
 		s.mu.Unlock()
-		writeJSON(w, map[string]any{
+		resp := map[string]any{
 			"configured": true,
 			"verified":   verified,
 			"key_saved":  cfg.APIKey != "",
 			"provider":   provID,
 			"model":      cfg.Model,
-		})
+		}
+		if cfg.Harness != "" {
+			resp["auth"] = harnessProbe.Auth
+			if harnessProbe.Auth == "signed_out" {
+				resp["sign_in_hint"] = harnessProbe.SignInHint
+			}
+		}
+		writeJSON(w, resp)
 	})
 	mux.HandleFunc("/api/evidence", func(w http.ResponseWriter, r *http.Request) {
 		if !method(w, r, "GET") {
@@ -363,7 +373,7 @@ func Handler(dir string, assets fs.FS, host string) http.Handler {
 		for _, f := range ev.Files {
 			files = append(files, f.Path)
 		}
-		writeJSON(w, map[string]any{"token": token, "endpoint": cfg.PublicEndpoint(), "model": cfg.Model, "local": cfg.Local, "scope": ev.Scope, "files": files, "evidence": ev, "skipped": ev.Skipped, "limitations": ev.Limitations, "expires_in_seconds": 300, "snapshot": snapshot, "captured_at": now.UTC()})
+		writeJSON(w, map[string]any{"token": token, "endpoint": cfg.PublicEndpoint(), "model": cfg.Model, "local": cfg.Local, "harness": cfg.Harness, "scope": ev.Scope, "files": files, "evidence": ev, "skipped": ev.Skipped, "limitations": ev.Limitations, "expires_in_seconds": 300, "snapshot": snapshot, "captured_at": now.UTC()})
 	})
 	mux.HandleFunc("/api/explain", func(w http.ResponseWriter, r *http.Request) {
 		if !method(w, r, "POST") || !jsonRequest(w, r) {
@@ -457,7 +467,7 @@ func Handler(dir string, assets fs.FS, host string) http.Handler {
 			s.addQuizSessionLocked(sessionToken, p, now, 30*time.Minute)
 		}
 		s.mu.Unlock()
-		writeJSON(w, map[string]any{"explanation": result, "evidence": p.evidence, "snapshot": p.snapshot, "captured_at": p.captured.UTC(), "quiz_session": sessionToken, "quiz_local": p.config.Local, "quiz_provider": p.config.PublicEndpoint(), "quiz_model": p.config.Model})
+		writeJSON(w, map[string]any{"explanation": result, "evidence": p.evidence, "snapshot": p.snapshot, "captured_at": p.captured.UTC(), "quiz_session": sessionToken, "quiz_local": p.config.Local, "quiz_harness": p.config.Harness, "quiz_provider": p.config.PublicEndpoint(), "quiz_model": p.config.Model})
 	})
 	mux.HandleFunc("/api/quiz/generate", func(w http.ResponseWriter, r *http.Request) {
 		if !method(w, r, "POST") || !jsonRequest(w, r) {

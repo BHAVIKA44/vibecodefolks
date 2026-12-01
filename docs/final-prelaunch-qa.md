@@ -98,9 +98,9 @@ flowchart TD
 
 | Agent | Binary & Version | Auth Method | Invocation Arguments | Verification Status | Evidence Captured |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **OpenAI Codex CLI** | `/Users/pawani/.npm-global/bin/codex` (v0.166.0) | ChatGPT (Non-billable login) | `codex exec --ephemeral --skip-git-repo-check --sandbox read-only --output-schema <file> --output-last-message <file> -` | **LIVE-VERIFIED** (Real Google Chrome & CDP runner) | Response: 29.4s, Model: `gpt-6.1-sol`, 20 citations, 9 findings. Identified 409 conflict field mismatch bug & sort mutation bug. Dedicated quiz: 18.5s, 2 questions with distractor explanations. |
-| **Anthropic Claude Code** | `claude` (Host: not installed) | `claude /login` or `ANTHROPIC_API_KEY` | `claude --print --output-format json --tools "" --permission-mode plan --strict-mcp-config --model <model>` | **MOCK-TESTED & ONBOARDING-VERIFIED** | Probed on host; UI displays actionable install hint (`npm install -g @anthropic-ai/claude-code`) and sign-in instructions. Unit tested via `TestClaudeCodeHarnessMockExecutionAndValidation`. |
-| **Google Gemini CLI** | `gemini` (Host: not installed) | `gemini auth login` or `GEMINI_API_KEY` | `gemini --prompt <file> --output-format json --approval-mode read-only --model <model>` | **MOCK-TESTED & ONBOARDING-VERIFIED** | Probed on host; UI displays actionable install hint (`npm install -g @google/gemini-cli`) and sign-in instructions. Unit tested via `TestGeminiCLIHarnessMockExecutionAndValidation`. |
+| **OpenAI Codex CLI** | `codex` on PATH (v0.166.0) | ChatGPT (Non-billable login) | `codex exec --ephemeral --skip-git-repo-check --sandbox read-only --output-schema <file> --output-last-message <file> -` | **LIVE-VERIFIED** (Real Google Chrome & CDP runner) | Response: 29.4s, Model: `gpt-6.1-sol`, 20 citations, 9 findings. Identified 409 conflict field mismatch bug & sort mutation bug. Dedicated quiz: 18.5s, 2 questions with distractor explanations. |
+| **Anthropic Claude Code** | `claude` (Host: not installed) | `claude /login` or `ANTHROPIC_API_KEY` | `claude --print --output-format json --tools "" --permission-mode default --strict-mcp-config --model <model>` | **MOCK-TESTED & ONBOARDING-VERIFIED** | Probed on host; UI displays actionable install hint (`npm install -g @anthropic-ai/claude-code`) and sign-in instructions. Unit tested via `TestClaudeCodeHarnessMockExecutionAndValidation`. |
+| **Google Gemini CLI** | `gemini` (Host: not installed) | `gemini auth login` or `GEMINI_API_KEY` | `gemini --output-format json --approval-mode default --prompt <instructions> --model <model>` | **MOCK-TESTED & ONBOARDING-VERIFIED** | Probed on host; UI displays actionable install hint (`npm install -g @google/gemini-cli`) and sign-in instructions. Unit tested via `TestGeminiCLIHarnessMockExecutionAndValidation`. |
 
 ---
 
@@ -126,13 +126,11 @@ When a developer selects an agent that is not yet installed on their machine:
 - **Gemini CLI**: `"Gemini CLI is not installed or is missing from the server PATH. Install with npm install -g @google/gemini-cli, then run gemini to sign in"`
 - **Codex CLI**: When installed and signed in: `"Codex CLI found on PATH and signed in. Leave model blank to use your Codex CLI default, or enter a custom model ID."`
 
-### 3.3 Transparent Local Evidence Consent
+### 3.3 Transparent Evidence Consent
 
-When a local coding agent is configured:
-- The consent dialog clearly states: **"Review evidence for your local provider"**.
-- Action button reads: **"Explain locally"**.
-- Privacy indicator confirms: *"Provider: Codex CLI local harness · Model: CLI default. Evidence is passed to the selected local process or loopback service, which controls its own upstream access."*
-- Remote data retention warnings are omitted because data is handled locally.
+When a coding-agent CLI (Codex CLI, Claude Code, Gemini CLI) is configured:
+- Because the CLI transmits reviewed diff excerpts to its upstream cloud AI service under the user's account, VibeCodeFolks requires explicit consent before both explanation and quiz generation.
+- Only truly on-device loopback model servers (Ollama / LM Studio on `127.0.0.1`) use the **"Explain locally"** flow.
 
 ---
 

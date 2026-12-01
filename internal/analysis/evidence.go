@@ -18,6 +18,7 @@ import (
 const MaxEvidenceFiles = 20
 const MaxEvidenceFileBytes = 32 * 1024
 const MaxEvidenceBytes = 160 * 1024
+const MaxTrackedFileScanBytes = 2 * 1024 * 1024
 
 type EvidenceFile struct {
 	Path         string         `json:"path"`
@@ -160,7 +161,11 @@ func Collect(dir string) (Evidence, error) {
 		var source []byte
 		st, statErr := os.Lstat(full)
 		if statErr == nil {
-			if !st.Mode().IsRegular() || st.Size() > MaxEvidenceFileBytes {
+			scanLimit := int64(MaxTrackedFileScanBytes)
+			if f.Type == "added" {
+				scanLimit = MaxEvidenceFileBytes
+			}
+			if !st.Mode().IsRegular() || st.Size() > scanLimit {
 				skip("non-regular or oversized file")
 				continue
 			}
@@ -175,9 +180,9 @@ func Collect(dir string) (Evidence, error) {
 				skip("file changed during inspection")
 				continue
 			}
-			data, readErr := io.ReadAll(io.LimitReader(file, MaxEvidenceFileBytes+1))
+			data, readErr := io.ReadAll(io.LimitReader(file, scanLimit+1))
 			file.Close()
-			if readErr != nil || len(data) > MaxEvidenceFileBytes {
+			if readErr != nil || int64(len(data)) > scanLimit {
 				skip("file unavailable or exceeds size limit")
 				continue
 			}
@@ -186,7 +191,13 @@ func Collect(dir string) (Evidence, error) {
 				continue
 			}
 			if utf8.Valid(data) && !bytes.Contains(data, []byte{0}) {
-				source = data
+				if len(data) > MaxEvidenceFileBytes {
+					// Keep bounded top-of-file slice for optional import extraction;
+					// the diff hunk itself is separately capped at MaxEvidenceFileBytes.
+					source = data[:MaxEvidenceFileBytes]
+				} else {
+					source = data
+				}
 			}
 		} else if !os.IsNotExist(statErr) {
 			skip("file unavailable")

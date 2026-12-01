@@ -33,4 +33,13 @@ if VIBECODEFOLKS_VERSION=v0.1.0 sh "$root/install.sh" >/dev/null 2>&1; then echo
 printf '%s  %s\n%s  %s\n' "$digest" "$asset" "$digest" "$asset" > "$tmp/server/checksums.txt"
 if VIBECODEFOLKS_VERSION=v0.1.0 sh "$root/install.sh" >/dev/null 2>&1; then echo 'duplicate checksum was accepted' >&2; exit 1; fi
 cmp "$tmp/content/vibecodefolks" "$HOME/.local/bin/vibecodefolks"
+# Reject a broken git stub (such as macOS /usr/bin/git without Xcode CLT).
+cat > "$tmp/bin/git" <<'MOCK'
+#!/bin/sh
+echo 'xcode-select: error: No developer tools were found' >&2
+exit 1
+MOCK
+chmod +x "$tmp/bin/git"
+if VIBECODEFOLKS_VERSION=v0.1.0 sh "$root/install.sh" >/dev/null 2>&1; then echo 'broken git stub was accepted' >&2; exit 1; fi
+rm -f "$tmp/bin/git"
 echo 'Installer tests passed'

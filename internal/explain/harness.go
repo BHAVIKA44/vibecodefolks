@@ -163,7 +163,11 @@ func checkHarnessFlags(ctx context.Context, spec harnessSpec, binary string) ([]
 			missing = append(missing, flag)
 		}
 	}
-	version, _ := runBounded(ctx, binary, []string{"--version"}, 10*time.Second)
+	versionOut, versionErr, _ := runBoundedSplit(ctx, binary, []string{"--version"}, 10*time.Second)
+	version := strings.TrimSpace(versionOut)
+	if version == "" {
+		version = strings.TrimSpace(versionErr)
+	}
 	version = strings.TrimSpace(strings.SplitN(version, "\n", 2)[0])
 	if len(version) > 80 {
 		version = version[:80]
@@ -190,9 +194,22 @@ func codexLoginStatus(ctx context.Context, binary string) string {
 // runBounded runs a non-inference CLI command (help, version, status) from a
 // temporary directory and returns at most 64 KiB of combined output.
 func runBounded(ctx context.Context, binary string, args []string, timeout time.Duration) (string, bool) {
+	stdout, stderr, ok := runBoundedSplit(ctx, binary, args, timeout)
+	if stdout == "" {
+		return stderr, ok
+	}
+	if stderr == "" {
+		return stdout, ok
+	}
+	return stdout + "\n" + stderr, ok
+}
+
+// runBoundedSplit runs a non-inference CLI command and captures stdout and stderr
+// separately so startup warnings on stderr do not overwrite clean version output.
+func runBoundedSplit(ctx context.Context, binary string, args []string, timeout time.Duration) (string, string, bool) {
 	dir, err := os.MkdirTemp("", "vibecodefolks-probe-")
 	if err != nil {
-		return "", false
+		return "", "", false
 	}
 	defer os.RemoveAll(dir)
 	ctx, cancel := context.WithTimeout(ctx, timeout)
@@ -201,11 +218,11 @@ func runBounded(ctx context.Context, binary string, args []string, timeout time.
 	cmd.Dir = dir
 	cmd.Env = harnessEnv()
 	cmd.Stdin = strings.NewReader("")
-	var out bytes.Buffer
-	cmd.Stdout = &limitedDiagnostics{buffer: &out, maxBytes: 64 * 1024}
-	cmd.Stderr = cmd.Stdout
+	var outBuf, errBuf bytes.Buffer
+	cmd.Stdout = &limitedDiagnostics{buffer: &outBuf, maxBytes: 64 * 1024}
+	cmd.Stderr = &limitedDiagnostics{buffer: &errBuf, maxBytes: 64 * 1024}
 	err = cmd.Run()
-	return out.String(), err == nil
+	return outBuf.String(), errBuf.String(), err == nil
 }
 
 // harnessEnv passes the user's environment (CLI sign-in may rely on HOME or the
@@ -292,6 +309,9 @@ func (p *HarnessProvider) runWithModel(ctx context.Context, ev analysis.Evidence
 	missing, _ := checkHarnessFlags(ctx, spec, binary)
 	if missing == nil || len(missing) > 0 {
 		return "", "", fmt.Errorf("%s cannot be run safely in read-only mode with this version. Update %s or choose another provider", spec.display, spec.display)
+	}
+	if p.name == "codex" && codexLoginStatus(ctx, binary) == "signed_out" {
+		return "", "", errors.New(spec.display + " reports that sign-in is required. " + spec.signInHint)
 	}
 	optional := map[string]bool{}
 	if p.name == "claude" {
@@ -483,7 +503,8 @@ func classifyHarnessDiagnostic(spec harnessSpec, raw string) string {
 	}
 	switch {
 	case has("not logged in", "please run codex login", "sign-in is required", "please run /login", "invalid api key", "authentication_error",
-		"oauth token has expired", "auth method", "please set an auth method", "unauthenticated", "login required", "gemini_api_key environment variable"):
+		"oauth token has expired", "auth method", "please set an auth method", "unauthenticated", "login required", "gemini_api_key environment variable",
+		"401 unauthorized", "missing bearer", "unauthorized"):
 		return spec.display + " reports that sign-in is required. " + spec.signInHint
 	case has("usage limit", "rate limit", "rate_limit", "quota", "purchase more credits", "credit balance is too low", "resource_exhausted", "too many requests", "overloaded"):
 		return spec.display + " reported a usage or rate limit. Wait for the limit to reset, choose another model, or configure another provider"

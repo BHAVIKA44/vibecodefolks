@@ -23,7 +23,7 @@ function prepareQuiz(result) {
   element('quiz-generate').hidden = !result.quiz_session;
   if (result.quiz_session) {
     quizContext = {session: result.quiz_session, snapshot: result.snapshot, evidence: result.evidence,
-      local: result.quiz_local, provider: result.quiz_provider, model: result.quiz_model};
+      local: result.quiz_local, harness: result.quiz_harness || '', provider: result.quiz_provider, model: result.quiz_model};
     element('quiz-start').hidden = true;
     element('quiz-status').textContent = 'Generate a quiz using the evidence captured for this explanation.';
     return;
@@ -50,7 +50,9 @@ function requestQuiz() {
     return;
   }
   element('quiz-consent').checked = false;
-  element('quiz-privacy-info').textContent = `This sends the previously reviewed evidence to ${quizContext.provider} using ${quizContext.model || 'the configured model'} in another request. The provider may retain it and the request may incur costs.`;
+  element('quiz-privacy-info').textContent = quizContext.harness
+    ? `This passes the previously reviewed evidence to ${quizContext.provider} (${quizContext.model || 'CLI default'}) in another request, which transmits it to its upstream cloud AI service under your existing account.`
+    : `This sends the previously reviewed evidence to ${quizContext.provider} using ${quizContext.model || 'the configured model'} in another request. The provider may retain it and the request may incur costs.`;
   element('quiz-consent-panel').hidden = false;
   element('quiz-status').textContent = 'Review the destination and consent before generating a quiz.';
 }

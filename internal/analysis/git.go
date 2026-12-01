@@ -70,7 +70,11 @@ func run(dir string, args ...string) ([]byte, error) {
 		if errors.Is(err, exec.ErrNotFound) {
 			return nil, errors.New("Git is not installed or not available on PATH")
 		}
-		return nil, fmt.Errorf("git %s: %s", args[0], strings.TrimSpace(stderr.String()))
+		errMsg := strings.TrimSpace(stderr.String())
+		if strings.Contains(errMsg, "xcode-select") || strings.Contains(errMsg, "No developer tools were found") {
+			return nil, errors.New("Git command line tools are not installed. On macOS, run: xcode-select --install")
+		}
+		return nil, fmt.Errorf("git %s: %s", args[0], errMsg)
 	}
 	return stdout.b.Bytes(), nil
 }
@@ -149,12 +153,18 @@ func safeGitArgs(dir string, args []string) ([]string, error) {
 	c := exec.CommandContext(ctx, "git", "-c", "core.fsmonitor=false", "config", "--null", "--name-only", "--get-regexp", `^filter\..*\.(clean|process|required)$`)
 	c.Dir = dir
 	c.Env = append(cleanEnv(), "LC_ALL=C", "GIT_TERMINAL_PROMPT=0")
+	var stderr bytes.Buffer
+	c.Stderr = &stderr
 	out, err := c.Output()
 	if err != nil {
 		var ex *exec.ExitError
 		if !errors.As(err, &ex) || ex.ExitCode() != 1 {
 			if errors.Is(err, exec.ErrNotFound) {
 				return nil, errors.New("Git is not installed or not available on PATH")
+			}
+			errMsg := stderr.String()
+			if strings.Contains(errMsg, "xcode-select") || strings.Contains(errMsg, "No developer tools were found") {
+				return nil, errors.New("Git command line tools are not installed. On macOS, run: xcode-select --install")
 			}
 			return nil, errors.New("unable to safely inspect Git filter configuration")
 		}

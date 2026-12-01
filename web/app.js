@@ -269,12 +269,12 @@ async function discoverHarnesses() {
     const harnesses = await response.json();
     status.textContent = harnesses.map(h => {
       const displayName = h.display || h.name;
-      const availability = h.installed ? 'installed' : 'not installed';
+      if (!h.supported) return `${displayName}: ${h.installed ? 'installed' : 'not installed'} (integration planned)`;
+      if (!h.installed) return `${displayName}: not installed (supported)`;
       let authInfo = '';
       if (h.auth === 'signed_in') authInfo = ', signed in';
       else if (h.auth === 'signed_out') authInfo = ', not signed in';
-      const support = h.supported ? 'available for setup' : 'integration unavailable';
-      return `${displayName}: ${availability}${authInfo}, ${support}`;
+      return `${displayName}: installed${authInfo}, ready`;
     }).join(' · ');
   } catch (_) {
     status.textContent = 'Could not check installed harnesses. Refresh to try again.';
@@ -375,13 +375,22 @@ element('provider-connect').addEventListener('click', async () => {
     activeProviderChoice = choice;
     updateProviderBadge();
     if (isHarness) {
-      status.textContent = mem.verified
-        ? `${name} found and signed in. Settings saved for this session.`
-        : `${name} found. Settings saved for this session (unverified until you request an explanation).`;
+      if (res.auth === 'signed_out') {
+        status.textContent = `${name} found, but reports not logged in. ${res.sign_in_hint || 'Sign in via your terminal, then retry.'}`;
+      } else {
+        status.textContent = mem.verified
+          ? `${name} found and signed in. Settings saved for this session.`
+          : `${name} found. Settings saved for this session (unverified until you request an explanation).`;
+      }
     } else if (mem.verified) {
       status.textContent = `${name} (${model}) settings saved for this session and verified against available models.`;
     } else {
       status.textContent = `${name} (${model}) settings saved for this session. The key and model are checked when you load models or request an explanation.`;
+    }
+    if (res.auth !== 'signed_out') {
+      const setupHelp = element('setup-help');
+      if (setupHelp) setupHelp.open = false;
+      element('explain-status').textContent = 'Provider configured. Select Explain changes to review the diff evidence before sending.';
     }
   } catch (error) {
     status.textContent = error.message;
@@ -472,15 +481,29 @@ element('explain').addEventListener('click', async () => {
     const prepared = await post('/api/explain/prepare', {});
     if (currentGeneration !== generation) return;
     pending = prepared; snapshotEvidence = prepared.evidence;
-    element('consent-title').textContent = pending.local ? 'Review evidence for your local provider' : 'Review before sending';
+    const isHarness = Boolean(pending.harness);
+    element('consent-title').textContent = pending.local ? 'Review evidence for your local model server' : 'Review before sending';
     element('consent-label').hidden = pending.local;
-    element('send-evidence').textContent = pending.local ? 'Explain locally' : 'Send and explain';
-    element('privacy-info').textContent = `Provider: ${pending.endpoint} · Model: ${pending.model || 'CLI default'}. Sending will transmit the selected file paths, diff excerpts, surrounding code and line references below. ${pending.local ? 'Evidence is passed to the selected local process or CLI. Note that local coding CLIs (such as Codex, Claude Code, or Gemini CLI) may transmit code to their remote AI services under your existing account. Review the evidence before proceeding.' : 'The provider may retain this data. Review the evidence before consenting.'}`;
+    element('send-evidence').textContent = pending.local ? 'Explain locally' : (isHarness ? 'Send via CLI and explain' : 'Send and explain');
+    element('privacy-info').textContent = pending.local
+      ? `Provider: ${pending.endpoint} · Model: ${pending.model || 'local default'}. Evidence is sent only to your local loopback model server on this machine. Review the evidence before proceeding.`
+      : isHarness
+        ? `Provider: ${pending.endpoint} · Model: ${pending.model || 'CLI default'}. Sending will pass the selected file paths, diff excerpts, surrounding code and line references below to your local CLI, which transmits them to its upstream cloud AI service under your existing account. Review the evidence before consenting.`
+        : `Provider: ${pending.endpoint} · Model: ${pending.model}. Sending will transmit the selected file paths, diff excerpts, surrounding code and line references below. The provider may retain this data. Review the evidence before consenting.`;
     addPreview(element('preview'), pending.evidence);
     element('skipped').textContent = pending.skipped.length ? `Skipped: ${pending.skipped.map((f) => `${f.path} (${f.reason})`).join(', ')}` : 'No files were skipped by the evidence filter.';
     element('consent-panel').hidden = false;
-    element('explain-status').textContent = pending.local ? 'Review the evidence, then choose Explain locally.' : 'Consent required before sending code to a remote provider.';
-  } catch (error) { if (currentGeneration === generation) { element('explain-status').textContent = error.message; element('explain').disabled = false; } }
+    element('explain-status').textContent = pending.local ? 'Review the evidence, then choose Explain locally.' : 'Consent required before sending code to the AI provider.';
+  } catch (error) {
+    if (currentGeneration === generation) {
+      element('explain-status').textContent = error.message;
+      element('explain').disabled = false;
+      if (!activeProviderChoice || /not configured|No AI provider/i.test(error.message || '')) {
+        const setupHelp = element('setup-help');
+        if (setupHelp) setupHelp.open = true;
+      }
+    }
+  }
 });
 element('send-evidence').addEventListener('click', () => {
   if (!pending) { element('explain-status').textContent = 'No prepared evidence; choose Explain changes again.'; return; }

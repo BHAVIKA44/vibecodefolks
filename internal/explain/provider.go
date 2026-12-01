@@ -66,7 +66,7 @@ func ConfigFromEnv() (Config, error) {
 }
 func NewConfig(endpoint, model, key string) (Config, error) {
 	if endpoint == "" || model == "" {
-		return Config{}, errors.New("AI is not configured: set VIBECODEFOLKS_AI_ENDPOINT and VIBECODEFOLKS_AI_MODEL")
+		return Config{}, errors.New("No AI provider configured yet. Open '1. Configure provider' to choose a coding agent (such as Codex CLI) or an API provider")
 	}
 	u, err := url.Parse(endpoint)
 	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
@@ -92,11 +92,14 @@ func (c Config) PublicEndpoint() string {
 	return c.Endpoint
 }
 
+// NewHarnessConfig configures a supported coding-agent CLI. Although the CLI
+// process runs locally, it transmits reviewed evidence to its upstream remote AI
+// service under the user's account, so Local is false and explicit consent is required.
 func NewHarnessConfig(name string) (Config, error) {
 	name = strings.ToLower(strings.TrimSpace(name))
 	switch name {
 	case "codex", "claude", "gemini":
-		return Config{Harness: name, Local: true}, nil
+		return Config{Harness: name, Local: false}, nil
 	default:
 		return Config{}, errors.New("unsupported local harness")
 	}
@@ -344,6 +347,9 @@ func (p *ChatProvider) request(ctx context.Context, ev analysis.Evidence, prompt
 		}
 		if errors.Is(err, context.DeadlineExceeded) {
 			return "", analysis.Evidence{}, errors.New("AI provider timed out")
+		}
+		if p.Config.Local {
+			return "", analysis.Evidence{}, errors.New("Could not connect to the local model server. Make sure Ollama or LM Studio is running on this machine")
 		}
 		return "", analysis.Evidence{}, errors.New("AI provider request failed")
 	}
